@@ -14,14 +14,16 @@ use ReflectionProperty;
 use TestLogger;
 
 /**
- * When the RAG backend answers without an answer, the question route logs the
- * failure. A reader's question can carry personal details, so that log line
- * must not hold the question text (#94).
+ * When the RAG backend fails, the question route logs the failure. A reader's
+ * question can carry personal details, so that log line must not hold the
+ * question text: not when the backend answers without an answer (#94), and not
+ * when its error or unparseable body echoes the question
+ * (kolzchut/kz-infrastructure#2900).
  *
  * @covers \MediaWiki\Extension\KZChatbot\ApiKZChatbotSubmitQuestion
  * @group Database
  */
-class SubmitQuestionNullAnswerLogTest extends MediaWikiIntegrationTestCase {
+class SubmitQuestionLogPrivacyTest extends MediaWikiIntegrationTestCase {
 	use HandlerTestTrait;
 	use MockHttpTrait;
 
@@ -77,12 +79,15 @@ class SubmitQuestionNullAnswerLogTest extends MediaWikiIntegrationTestCase {
 		}
 	}
 
-	public function testNullAnswerLogCarriesNoQuestionText() {
-		// A well-formed RAG response with no llm_answer: the null-answer path.
-		$this->installMockHttp( $this->makeFakeHttpRequest( json_encode( [
-			'docs' => [ [ 'title' => 'Some page', 'url' => 'https://example.test/Some_page' ] ],
-			'conversation_id' => 'conv-1',
-		] ) ) );
+	/**
+	 * Ask QUESTION with the backend mocked, and return the one log record.
+	 *
+	 * @param string $body The backend's response body
+	 * @param int $status The backend's HTTP status
+	 * @return array [ level, message, context ]
+	 */
+	private function askAndGetLogRecord( string $body, int $status = 200 ): array {
+		$this->installMockHttp( $this->makeFakeHttpRequest( $body, $status ) );
 
 		$logger = new TestLogger( true, null, true );
 		$cached = new ReflectionProperty( KZChatbot::class, 'logger' );
@@ -107,15 +112,73 @@ class SubmitQuestionNullAnswerLogTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 500, $e->getCode() );
 
 		$buffer = $logger->getBuffer();
-		$this->assertCount( 1, $buffer, 'The null answer is logged once' );
-		[ , $message, $context ] = $buffer[0];
+		$this->assertCount( 1, $buffer, 'The failure is logged once' );
+		return $buffer[0];
+	}
+
+	/**
+	 * @param array $record [ level, message, context ]
+	 */
+	private function assertNoQuestionText( array $record ): void {
+		[ , $message, $context ] = $record;
 		$logged = $message . json_encode( $context, JSON_UNESCAPED_UNICODE );
 		foreach ( [ self::QUESTION, '987654321', 'entitled' ] as $needle ) {
 			$this->assertStringNotContainsString( $needle, $logged );
 		}
+	}
+
+	public function testNullAnswerLogCarriesNoQuestionText() {
+		// A well-formed RAG response with no llm_answer: the null-answer path.
+		$record = $this->askAndGetLogRecord( json_encode( [
+			'docs' => [ [ 'title' => 'Some page', 'url' => 'https://example.test/Some_page' ] ],
+			'conversation_id' => 'conv-1',
+		] ) );
+		$this->assertNoQuestionText( $record );
+		$context = $record[2];
 		// What is logged instead is enough to find the exchange.
 		$this->assertSame( mb_strlen( self::QUESTION ), $context['question_length'] ?? null );
 		$this->assertSame( 'conv-1', $context['conversation_id'] ?? null );
 		$this->assertStringStartsWith( self::UUID . ':', $context['thread_id'] ?? '' );
+	}
+
+	public function testValidationErrorLogCarriesNoQuestionText() {
+		// FastAPI's 422 echoes the refused request, question and all.
+		$body = json_encode( [ 'detail' => [ [
+			'type' => 'string_too_long',
+			'loc' => [ 'body', 'query' ],
+			'msg' => 'String should have at most 10 characters',
+			'input' => self::QUESTION,
+			'ctx' => [ 'max_length' => 10 ],
+		], [
+			'type' => 'missing',
+			'loc' => [ 'body', 'asked_from' ],
+			'msg' => 'Field required',
+			'input' => [ 'query' => self::QUESTION, 'thread_id' => self::UUID . ':x' ],
+		] ] ], JSON_UNESCAPED_UNICODE );
+		$this->assertStringContainsString( self::QUESTION, $body, 'The fixture echoes the question' );
+
+		$record = $this->askAndGetLogRecord( $body, 422 );
+		$this->assertNoQuestionText( $record );
+		// What is logged instead says what the backend refused.
+		$context = $record[2];
+		$this->assertSame( 422, $context['code'] ?? null );
+		$this->assertSame( [ 'http-bad-status' ], $context['errors'] ?? null );
+		$this->assertSame( strlen( $body ), $context['body_length'] ?? null );
+		$this->assertSame(
+			[ 'string_too_long@body.query', 'missing@body.asked_from' ],
+			$context['body_errors'] ?? null
+		);
+	}
+
+	public function testUnparseableBodyLogCarriesNoQuestionText() {
+		// A 200 whose body is not a JSON object, here a bare JSON string that
+		// repeats the question.
+		$body = json_encode( 'You asked: ' . self::QUESTION, JSON_UNESCAPED_UNICODE );
+
+		$record = $this->askAndGetLogRecord( $body );
+		$this->assertNoQuestionText( $record );
+		$context = $record[2];
+		$this->assertSame( 'JSON string', $context['body_kind'] ?? null );
+		$this->assertSame( strlen( $body ), $context['body_length'] ?? null );
 	}
 }

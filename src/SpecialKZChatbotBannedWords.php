@@ -345,9 +345,12 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 			return false;
 		}
 
-		// Try to compile the pattern. preg_match() reports a bad pattern with a
-		// warning and a false return, not an exception, so check the result.
-		return StringUtils::isValidPCRERegex( $pattern );
+		// Compile it the way the question handler will run it, which appends the
+		// 'u' modifier to a '/'-delimited pattern: \x{05D0} needs it, and some
+		// constructs that compile without it do not compile with it. preg_match()
+		// reports a bad pattern with a warning and a false return, not an
+		// exception, so the result has to be checked.
+		return StringUtils::isValidPCRERegex( $pattern . 'u' );
 	}
 
 }

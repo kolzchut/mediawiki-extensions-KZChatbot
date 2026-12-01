@@ -12,7 +12,8 @@ use Wikimedia\TestingAccessWrapper;
  * false return, never an exception. PHPUnit turns that warning into an
  * exception, which used to hide the fault here; MediaWiki's own error handler
  * only logs it, so on the site the check let every such pattern through.
- * The tests below swallow warnings the way the site does.
+ * The tests below swallow warnings the way the site does. The pattern must
+ * compile as the question handler runs it, with the 'u' modifier appended.
  *
  * @covers \MediaWiki\Extension\KZChatbot\SpecialKZChatbotBannedWords::validateRegexPattern
  */
@@ -33,6 +34,9 @@ class BannedWordRegexValidationTest extends MediaWikiUnitTestCase {
 		yield 'quantifier' => [ '/fo+o/' ];
 		yield 'alternation' => [ '/(foo|bar)/' ];
 		yield 'Hebrew' => [ '/שלום/' ];
+		// Code points above 255 compile only with the 'u' the question handler adds.
+		yield 'Hebrew range' => [ '/[\x{0590}-\x{05FF}]+/' ];
+		yield 'Hebrew code point' => [ '/\x{05D0}/' ];
 	}
 
 	/**
@@ -49,6 +53,8 @@ class BannedWordRegexValidationTest extends MediaWikiUnitTestCase {
 		yield 'modifier' => [ '/foo/i' ];
 		yield 'empty' => [ '//' ];
 		yield 'unmatched delimiters' => [ '/foo#' ];
+		// Compiles without 'u', but not with it, so it would fail at question time.
+		yield 'byte escape in lookbehind' => [ '/(?<=\C)a/' ];
 	}
 
 	/**

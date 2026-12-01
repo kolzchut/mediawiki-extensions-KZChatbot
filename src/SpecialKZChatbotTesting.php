@@ -27,7 +27,7 @@ class SpecialKZChatbotTesting extends SpecialPage {
 		parent::execute( $subPage );
 
 		$out = $this->getOutput();
-		$out->enableClientCache( false );
+		$out->disableClientCache();
 		$out->addModuleStyles( 'ext.KZChatbot.ragui.styles' );
 
 		$isBatch = ( $subPage === 'batch' );

@@ -146,12 +146,12 @@ class SpecialKZChatbotSlugs extends SpecialPage {
 		$slugStatus = $session->get( 'kzSlugStatus' );
 		$deletedSlug = $session->get( 'kzSlugDeleted' );
 		$slugError = $session->get( 'kzSlugError' );
-		if ( !empty( $slugStatus ) || !empty( $deletedSlug ) || !empty( $slugError ) ) {
+		if ( $slugStatus || $deletedSlug || $slugError ) {
 			$session->remove( 'kzSlugStatus' );
 			$session->remove( 'kzSlugDeleted' );
 			$session->remove( 'kzSlugError' );
 			$output->addModuleStyles( 'mediawiki.notification.convertmessagebox.styles' );
-			if ( !empty( $slugError ) ) {
+			if ( $slugError ) {
 				$output->addHTML(
 					Html::rawElement(
 						'div',
@@ -165,9 +165,8 @@ class SpecialKZChatbotSlugs extends SpecialPage {
 				);
 			} else {
 				// $slugStatus is ['message-key', ...params] as set by Status::newGood( [...] )
-				$msgArgs = !empty( $slugStatus )
-					? $slugStatus
-					: [ 'kzchatbot-slugs-status-delete-success', $deletedSlug ];
+				$msgArgs = $slugStatus ?: [ 'kzchatbot-slugs-status-delete-success', $deletedSlug ];
+				$msgKey = array_shift( $msgArgs );
 				$output->addHTML(
 					Html::rawElement(
 						'div',
@@ -178,7 +177,7 @@ class SpecialKZChatbotSlugs extends SpecialPage {
 						],
 						Html::element(
 							'p', [],
-							$this->msg( ...$msgArgs )->text()
+							$this->msg( $msgKey, ...$msgArgs )->text()
 						)
 					)
 				);
@@ -216,7 +215,7 @@ class SpecialKZChatbotSlugs extends SpecialPage {
 		);
 
 		// Build table of existing slugs.
-		if ( !empty( $slugs ) ) {
+		if ( $slugs ) {
 			$formattedSlugs = Slugs::getFormattedSlugs();
 			$output->addModuleStyles( 'jquery.tablesorter.styles' );
 			$output->addModules( 'jquery.tablesorter' );
@@ -308,7 +307,7 @@ class SpecialKZChatbotSlugs extends SpecialPage {
 		// Both sources normalise the same way, so a blank slug is never mistaken
 		// for an obsolete one: an absent name is the form's own required-field
 		// error to report, not something to explain as retired.
-		return empty( $slug ) ? null : $slug;
+		return $slug ?: null;
 	}
 
 	/**
@@ -343,7 +342,7 @@ class SpecialKZChatbotSlugs extends SpecialPage {
 		if ( $isFormatted ) {
 			$form['kzcText']['help-message'] = 'kzchatbot-slugs-formatting-help';
 		}
-		if ( !empty( $editValues ) ) {
+		if ( $editValues ) {
 			$form['kzcSlug']['default'] = $editValues['slug'];
 			$form['kzcText']['default'] = $editValues['text'];
 		}

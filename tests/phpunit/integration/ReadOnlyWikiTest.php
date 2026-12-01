@@ -48,8 +48,6 @@ class ReadOnlyWikiTest extends MediaWikiIntegrationTestCase {
 		$this->overrideConfigValue( 'KZChatbotLimitBypassToken', self::BYPASS_TOKEN );
 		$this->setRequest( new FauxRequest( [ 'kzchatbot_access' => self::BYPASS_TOKEN ] ) );
 		$this->clearCaches();
-		// BannedWord, on the question path, still reads through wfGetDB().
-		$this->filterDeprecated( '/Use of wfGetDB was deprecated/' );
 		$this->getDb()->newInsertQueryBuilder()
 			->insertInto( 'kzchatbot_settings' )
 			->rows( [

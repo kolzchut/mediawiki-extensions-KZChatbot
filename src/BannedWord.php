@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\KZChatbot;
 
 use Exception;
+use MediaWiki\MediaWikiServices;
 use RuntimeException;
 
 class BannedWord {
@@ -38,17 +39,18 @@ class BannedWord {
 	}
 
 	/**
-	 * @param null $id
+	 * @param int|null $id
 	 * @return array
 	 */
-	private static function getRows( $id = null ): array {
-		$dbr = wfGetDB( DB_REPLICA );
+	private static function getRows( ?int $id = null ): array {
+		$dbr = MediaWikiServices::getInstance()->getConnectionProvider()->getReplicaDatabase();
 		$conds = $id ? [ 'kzcbb_id' => $id ] : [];
 
 		$res = $dbr->select(
-		   'kzchatbot_bannedwords',
+			'kzchatbot_bannedwords',
 			[ 'kzcbb_id', 'kzcbb_pattern', 'kzcbb_description', 'kzcbb_reply_message' ],
-		   $conds
+			$conds,
+			__METHOD__
 		);
 
 		$bannedWords = [];
@@ -61,7 +63,7 @@ class BannedWord {
 
 	/**
 	 * @param int $id
-	 * @return mixed|null
+	 * @return array|null
 	 */
 	private static function getRow( int $id ) {
 		$rows = self::getRows( $id );
@@ -101,13 +103,13 @@ class BannedWord {
 	private function loadData() {
 		if ( !$this->isLoaded && $this->id !== null ) {
 			$row = self::getRow( $this->id );
-			if ( empty( $row ) ) {
+			if ( !$row ) {
 				throw new RuntimeException( "Word with id {$this->id} not found" );
 			}
 
-			$this->pattern = $this->pattern ?? $row['kzcbb_pattern'];
-			$this->description = $this->description ?? $row['kzcbb_description'];
-			$this->reply_message = $this->reply_message ?? $row['kzcbb_reply_message'];
+			$this->pattern ??= $row['kzcbb_pattern'];
+			$this->description ??= $row['kzcbb_description'];
+			$this->reply_message ??= $row['kzcbb_reply_message'];
 			$this->isLoaded = true;
 		}
 	}
@@ -121,7 +123,7 @@ class BannedWord {
 		try {
 			$this->loadData();
 
-		} catch ( Exception $e ) {
+		} catch ( Exception ) {
 			return false;
 		}
 		return $this->isLoaded;
@@ -132,7 +134,7 @@ class BannedWord {
 	 * @return bool
 	 */
 	public function delete(): bool {
-		$dbw = wfGetDB( DB_PRIMARY );
+		$dbw = MediaWikiServices::getInstance()->getConnectionProvider()->getPrimaryDatabase();
 
 		if ( !self::exists() ) {
 			throw new RuntimeException( "Unsaved banned word cannot be deleted" );
@@ -141,9 +143,10 @@ class BannedWord {
 		try {
 			$dbw->delete(
 				'kzchatbot_bannedwords',
-				[ 'kzcbb_id' => $this->id ]
+				[ 'kzcbb_id' => $this->id ],
+				__METHOD__
 			);
-		} catch ( Exception $e ) {
+		} catch ( Exception ) {
 			return false;
 		}
 
@@ -204,7 +207,7 @@ class BannedWord {
 	 * @return bool
 	 */
 	public function save(): bool {
-		$dbw = wfGetDB( DB_PRIMARY );
+		$dbw = MediaWikiServices::getInstance()->getConnectionProvider()->getPrimaryDatabase();
 
 		$recordContent = [
 			'kzcbb_pattern' => $this->getPattern(),
@@ -218,17 +221,19 @@ class BannedWord {
 				$dbw->update(
 					'kzchatbot_bannedwords',
 					$recordContent,
-					[ 'kzcbb_id' => $this->getId() ]
+					[ 'kzcbb_id' => $this->getId() ],
+					__METHOD__
 				);
 			} else {
 				$dbw->insert(
 					'kzchatbot_bannedwords',
-					$recordContent
+					$recordContent,
+					__METHOD__
 				);
 
 				$this->id = $dbw->insertId();
 			}
-		} catch ( Exception $e ) {
+		} catch ( Exception ) {
 			return false;
 		}
 

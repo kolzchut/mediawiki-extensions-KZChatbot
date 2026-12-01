@@ -38,8 +38,6 @@ class GeneralSettingsDefaultsTest extends MediaWikiIntegrationTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		$this->clearCaches();
-		// BannedWord, on the question path, still reads through wfGetDB().
-		$this->filterDeprecated( '/Use of wfGetDB was deprecated/' );
 		$this->overrideConfigValue( 'KZChatbotLlmApiUrl', 'http://backend.test' );
 	}
 

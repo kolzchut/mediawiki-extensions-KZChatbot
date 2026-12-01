@@ -29,7 +29,7 @@ class SpecialKZChatbotRagSettings extends SpecialPage {
 		parent::execute( $par );
 
 		$out = $this->getOutput();
-		$out->enableClientCache( false );
+		$out->disableClientCache();
 		$out->addModuleStyles( 'ext.KZChatbot.ragui.styles' );
 
 		// Navigation link to the testing interface

@@ -3,12 +3,12 @@
 namespace MediaWiki\Extension\KZChatbot;
 
 use ErrorPageError;
-use Exception;
 use Html;
 use HTMLForm;
 use MediaWiki\Message\Message;
 use MediaWiki\Session\CsrfTokenSet;
 use SpecialPage;
+use StringUtils;
 
 /**
  * Management interface for banned words/patterns in the Kol-Zchut chatbot.
@@ -75,11 +75,11 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 		$session = $this->getRequest()->getSession();
 		$savedWord = $session->get( 'kzBannedWordSaved' );
 		$deletedWord = $session->get( 'kzBannedWordDeleted' );
-		if ( !empty( $savedWord ) || !empty( $deletedWord ) ) {
+		if ( $savedWord || $deletedWord ) {
 			// Remove session data for the success message
-			$session->remove( !empty( $savedWord ) ? 'kzBannedWordSaved' : 'kzBannedWordDeleted' );
+			$session->remove( $savedWord ? 'kzBannedWordSaved' : 'kzBannedWordDeleted' );
 			$output->addModuleStyles( 'mediawiki.notification.convertmessagebox.styles' );
-			$message = !empty( $savedWord ) ? 'kzchatbot-banned-words-status-save-success'
+			$message = $savedWord ? 'kzchatbot-banned-words-status-save-success'
 				: 'kzchatbot-banned-words-status-delete-success';
 			$output->addHTML(
 				Html::rawElement(
@@ -91,7 +91,7 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 					],
 					Html::element(
 						'p', [],
-						$this->msg( $message, !empty( $savedWord ) ? $savedWord : $deletedWord )->text()
+						$this->msg( $message, $savedWord ?: $deletedWord )->text()
 					)
 				)
 			);
@@ -129,7 +129,7 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 
 		// Build table of existing banned words/patterns.
 		$bannedWords = BannedWord::getAll();
-		if ( !empty( $bannedWords ) ) {
+		if ( $bannedWords ) {
 			$output->addModuleStyles( 'jquery.tablesorter.styles' );
 			$output->addModules( 'jquery.tablesorter' );
 			$output->addHTML(
@@ -155,11 +155,12 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 					[ 'delete' => $word->getId(), 'token' => $csrfToken ]
 				);
 				$editUrl = $output->getTitle()->getLocalURL( [ 'edit' => $word->getId() ] );
+				// Description and reply message are nullable columns.
 				$output->addHTML(
 					Html::openElement( 'tr' )
-					. Html::element( 'td', [], $word->getPattern() )
-					. Html::element( 'td', [], $word->getDescription() )
-					. Html::element( 'td', [], $word->getReplyMessage() )
+					. Html::element( 'td', [], $word->getPattern() ?? '' )
+					. Html::element( 'td', [], $word->getDescription() ?? '' )
+					. Html::element( 'td', [], $word->getReplyMessage() ?? '' )
 					. Html::rawElement( 'td', [],
 						Html::element( 'a', [ 'href' => $editUrl ], $editLabel ) . ' | ' .
 						Html::element( 'a', [ 'href' => $deleteUrl ], $deleteLabel )
@@ -248,7 +249,7 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 		// Refuse with core's "database is locked" page rather than a 500.
 		$this->checkReadOnly();
 		$pattern = $postData['kzcNewBannedWord'];
-		if ( empty( $pattern ) ) {
+		if ( !$pattern ) {
 			return 'kzchatbot-banned-words-error-empty-string';
 		}
 		if ( $pattern[0] === '/' && !self::validateRegexPattern( $pattern ) ) {
@@ -314,7 +315,7 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 	 */
 	private static function validateRegexPattern( $pattern ) {
 		// Check if the pattern is a non-empty string
-		if ( !is_string( $pattern ) || empty( $pattern ) ) {
+		if ( !is_string( $pattern ) || !$pattern ) {
 			return false;
 		}
 
@@ -344,13 +345,12 @@ class SpecialKZChatbotBannedWords extends SpecialPage {
 			return false;
 		}
 
-		// Try to compile the pattern
-		try {
-			preg_match( $pattern, '' );
-			return true;
-		} catch ( Exception $e ) {
-			return false;
-		}
+		// Compile it the way the question handler will run it, which appends the
+		// 'u' modifier to a '/'-delimited pattern: \x{05D0} needs it, and some
+		// constructs that compile without it do not compile with it. preg_match()
+		// reports a bad pattern with a warning and a false return, not an
+		// exception, so the result has to be checked.
+		return StringUtils::isValidPCRERegex( $pattern . 'u' );
 	}
 
 }

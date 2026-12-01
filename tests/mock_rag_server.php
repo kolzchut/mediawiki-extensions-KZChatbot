@@ -4,11 +4,13 @@
 
 header( 'Content-Type: application/json' );
 
-function random_id( $length = 16 ) {
-	return bin2hex( random_bytes( $length / 2 ) );
-}
+// Closures rather than global functions: this script runs on its own under
+// `php -S`, so it has no use for MediaWiki's global-function prefix.
+$randomId = static function ( int $length = 16 ): string {
+	return bin2hex( random_bytes( intdiv( $length, 2 ) ) );
+};
 
-function random_answer() {
+$randomAnswer = static function (): string {
 	$answers = [
 		'This is a mock answer from the RAG backend.',
 		'Here is a random response for your question.',
@@ -17,7 +19,7 @@ function random_answer() {
 		'This is a test response. Have a nice day!'
 	];
 	return $answers[array_rand( $answers )];
-}
+};
 
 $uri = $_SERVER['REQUEST_URI'];
 $method = $_SERVER['REQUEST_METHOD'];
@@ -25,12 +27,12 @@ $method = $_SERVER['REQUEST_METHOD'];
 if ( preg_match( '#/search$#', $uri ) && $method === 'POST' ) {
 	$input = json_decode( file_get_contents( 'php://input' ) );
 	$response = [
-		'gpt_result' => random_answer(),
+		'gpt_result' => $randomAnswer(),
 		'docs' => [
 			[ 'title' => 'Mock Document 1', 'url' => 'https://example.com/doc1' ],
 			[ 'title' => 'Mock Document 2', 'url' => 'https://example.com/doc2' ]
 		],
-		'conversation_id' => random_id(),
+		'conversation_id' => $randomId(),
 	];
 	echo json_encode( $response );
 	exit;

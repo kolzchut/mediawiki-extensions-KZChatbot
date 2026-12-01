@@ -3,6 +3,7 @@
 namespace MediaWiki\Extension\KZChatbot;
 
 use JsonException;
+use LogicException;
 use MediaWiki\Extension\ChatbotRagContent\ChatbotRagContent;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Rest\Handler;
@@ -158,6 +159,11 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 		}
 
 		$body = $this->getValidatedBody();
+		if ( !is_array( $body ) ) {
+			// validate() always leaves an array here, built from
+			// getBodyParamSettings(); null means it was never called.
+			throw new LogicException( 'The request body was not validated' );
+		}
 		$this->uuid = $body['uuid'];
 		$this->validateUser();
 		$this->question = $body['query'];
@@ -166,7 +172,8 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 
 		$questionCharacterLimit = KZChatbot::getGeneralSettings()['question_character_limit'];
 		if ( mb_strlen( $this->question ) > $questionCharacterLimit ) {
-			throw new HttpException( Slugs::getSlug( 'question_character_limit' ), 413 );
+			// A known slug name, and kzcbt_text is NOT NULL, so this is never null.
+			throw new HttpException( (string)Slugs::getSlug( 'question_character_limit' ), 413 );
 		}
 		$bannedWords = BannedWord::getAll();
 		foreach ( $bannedWords as $word ) {
@@ -219,7 +226,7 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 		$apiUrl = $config->get( 'KZChatbotLlmApiUrl' ) . '/search';
 		$params = [
 			'query' => $question,
-			'asked_from' => strval( $this->referrer ),
+			'asked_from' => $this->referrer,
 			// Continuous conversation: the RAG keys its Redis session on thread_id
 			// and echoes it back for the client to carry on subsequent turns.
 			'thread_id' => $this->threadId,
@@ -291,7 +298,7 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 
 		// Check config to determine behavior when no links are found
 		$replaceAnswerWhenNoLinks = $config->get( 'KZChatbotReplaceAnswerWhenNoLinks' );
-		$answer = ( $replaceAnswerWhenNoLinks && empty( $docs ) )
+		$answer = ( $replaceAnswerWhenNoLinks && !$docs )
 			? Slugs::getSlug( 'returning_links_empty' )
 			: ( $response->llm_answer ?? null );
 
@@ -485,7 +492,8 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 		}
 
 		if ( KZChatbot::getQuestionsPermitted( $uuid ) <= 0 ) {
-			throw new HttpException( Slugs::getSlug( 'questions_daily_limit' ), 429 );
+			// A known slug name, and kzcbt_text is NOT NULL, so this is never null.
+			throw new HttpException( (string)Slugs::getSlug( 'questions_daily_limit' ), 429 );
 		}
 	}
 

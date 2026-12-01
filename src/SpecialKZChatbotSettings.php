@@ -115,13 +115,17 @@ class SpecialKZChatbotSettings extends SpecialPage {
 		$htmlForm->setId( 'KZChatbotSettingsForm' )
 			->setFormIdentifier( 'KZChatbotSettingsForm' );
 
+		// The callback is set for viewers too. Without one, a crafted POST with a
+		// valid token reaches HTMLForm's "no submit callback" LogicException, a
+		// 500; with one, handleSettingsSave() refuses it as a permission error.
+		$htmlForm->setSubmitCallback( [ $this, 'handleSettingsSave' ] );
+
 		// If user only has view permission, make form read-only
 		if ( $this->isAllowedEdit ) {
 			$htmlForm->setSubmitName( "kzcSubmit" )
-				->setSubmitTextMsg( 'kzchatbot-settings-submit' )
-				->setSubmitCallback( [ $this, 'handleSettingsSave' ] );
+				->setSubmitTextMsg( 'kzchatbot-settings-submit' );
 		} else {
-			$htmlForm->setAction( null )->suppressDefaultSubmit();
+			$htmlForm->suppressDefaultSubmit();
 		}
 
 		$htmlForm->show();
@@ -319,6 +323,11 @@ class SpecialKZChatbotSettings extends SpecialPage {
 	 * @return true
 	 */
 	public function handleSettingsSave( array $postData ): bool {
+		// A viewer's form has no submit button, but a POST can still be made.
+		$permissionManager = MediaWikiServices::getInstance()->getPermissionManager();
+		if ( !$permissionManager->userHasRight( $this->getUser(), 'kzchatbot-edit-settings' ) ) {
+			throw new PermissionsError( 'kzchatbot-edit-settings' );
+		}
 		// Refuse with core's "database is locked" page rather than a 500.
 		$this->checkReadOnly();
 		// Save new values to database.

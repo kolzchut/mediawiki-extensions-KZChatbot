@@ -109,7 +109,7 @@ class Slugs {
 	 * @return array
 	 */
 	public static function getSlugsRaw(): array {
-		if ( !isset( self::$slugsRaw ) ) {
+		if ( self::$slugsRaw === null ) {
 			self::$slugsRaw = array_merge( self::getDefaultSlugs(), self::getSlugsFromDB() );
 		}
 
@@ -169,11 +169,12 @@ class Slugs {
 			'kzcbt_slug',
 			[
 				'kzcbt_text' => $text
-			]
+			],
+			__METHOD__
 		);
 
 		// Update the static cache
-		if ( isset( self::$slugsRaw ) ) {
+		if ( self::$slugsRaw !== null ) {
 			self::$slugsRaw[$slug] = $text;
 		}
 
@@ -213,7 +214,7 @@ class Slugs {
 			[ 'kzcbt_slug' => 'ASC' ]
 		);
 		$slugs = [];
-		for ( $slug = $res->fetchRow(); !empty( $slug ); $slug = $res->fetchRow() ) {
+		for ( $slug = $res->fetchRow(); $slug; $slug = $res->fetchRow() ) {
 			$slugs[$slug['kzcbt_slug']] = $slug['kzcbt_text'];
 		}
 		return $slugs;

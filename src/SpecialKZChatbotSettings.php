@@ -121,7 +121,7 @@ class SpecialKZChatbotSettings extends SpecialPage {
 				->setSubmitTextMsg( 'kzchatbot-settings-submit' )
 				->setSubmitCallback( [ $this, 'handleSettingsSave' ] );
 		} else {
-			$htmlForm->setAction( null )->suppressDefaultSubmit();
+			$htmlForm->suppressDefaultSubmit();
 		}
 
 		$htmlForm->show();

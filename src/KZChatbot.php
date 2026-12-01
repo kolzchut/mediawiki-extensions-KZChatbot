@@ -94,7 +94,7 @@ class KZChatbot {
 
 			try {
 				$isShown = ( random_int( 1, 100 ) <= $newUsersChatbotRate );
-			} catch ( RandomException $e ) {
+			} catch ( RandomException ) {
 				$isShown = rand( 1, 100 ) <= $newUsersChatbotRate;
 			}
 
@@ -299,7 +299,7 @@ class KZChatbot {
 				[ 'settings.kzcbs_name' => $generalSettingsNames ],
 				__METHOD__,
 			);
-			for ( $setting = $res->fetchRow(); !empty( $setting ); $setting = $res->fetchRow() ) {
+			for ( $setting = $res->fetchRow(); $setting; $setting = $res->fetchRow() ) {
 				$settings[ $setting['kzcbs_name'] ] = $setting['kzcbs_value'];
 			}
 			self::$generalSettings = $settings + self::GENERAL_SETTINGS_DEFAULTS;
@@ -411,7 +411,8 @@ class KZChatbot {
 		// Clear prior values.
 		$dbw->delete(
 			'kzchatbot_settings',
-			[ 'kzcbs_name' => $generalSettingsNames ]
+			[ 'kzcbs_name' => $generalSettingsNames ],
+			__METHOD__
 		);
 
 		// Insert data.

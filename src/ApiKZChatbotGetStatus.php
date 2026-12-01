@@ -38,7 +38,7 @@ class ApiKZChatbotGetStatus extends Handler {
 	private function getStatus(): array {
 		$fieldNames = array_flip( KZChatbot::mappingDbToJson() );
 		$uuid = $this->getValidatedParams()[ 'uuid' ];
-		if ( !empty( $uuid ) ) {
+		if ( $uuid ) {
 			$userData = KZChatbot::getUserData( $uuid );
 		}
 		if ( empty( $userData ) ) {

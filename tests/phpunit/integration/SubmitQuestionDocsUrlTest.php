@@ -28,8 +28,6 @@ class SubmitQuestionDocsUrlTest extends MediaWikiIntegrationTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		$this->clearCaches();
-		// BannedWord, on the question path, still reads through wfGetDB().
-		$this->filterDeprecated( '/Use of wfGetDB was deprecated/' );
 		$this->overrideConfigValue( 'KZChatbotLlmApiUrl', 'http://backend.test' );
 		$this->getDb()->newInsertQueryBuilder()
 			->insertInto( 'kzchatbot_settings' )

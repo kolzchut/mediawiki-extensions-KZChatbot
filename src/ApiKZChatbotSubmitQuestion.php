@@ -2,6 +2,7 @@
 
 namespace MediaWiki\Extension\KZChatbot;
 
+use JsonException;
 use MediaWiki\Extension\ChatbotRagContent\ChatbotRagContent;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Rest\Handler;
@@ -254,15 +255,22 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 		$req->setHeader( 'X-Forwarded-For', RequestContext::getMain()->getRequest()->getIP() );
 
 		$status = $req->execute();
-		$rawBody = $req->getContent();
+		$rawBody = (string)$req->getContent();
+		// Neither failure log carries the response body, only a description of
+		// it (see describeBackendBody()): the body can echo the reader's question.
 		if ( !$status->isOK() ) {
 			KZChatbot::getLogger()->error(
-				'RAG backend request failed (HTTP {code}): {status}; body: {body}',
+				'RAG backend request failed (HTTP {code}): {errors}; body: {body}',
 				[
 					'code' => $req->getStatus(),
-					'status' => $status->getWikiText( false, false, 'en' ),
-					'body' => mb_substr( (string)$rawBody, 0, 500 ),
-				]
+					// Message keys only, as on the rating route: the status's
+					// text carries what the HTTP client was given, which is not
+					// ours to log.
+					'errors' => array_map(
+						static fn ( $message ) => $message->getKey(),
+						$status->getMessages()
+					),
+				] + self::describeBackendBody( $rawBody )
 			);
 			throw new HttpException( $this->generalErrorMessage(), 500 );
 		}
@@ -273,10 +281,7 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 		if ( !is_object( $response ) ) {
 			KZChatbot::getLogger()->error(
 				'RAG backend returned an unparseable response (HTTP {code}); body: {body}',
-				[
-					'code' => $req->getStatus(),
-					'body' => mb_substr( (string)$rawBody, 0, 500 ),
-				]
+				[ 'code' => $req->getStatus() ] + self::describeBackendBody( $rawBody )
 			);
 			throw new HttpException( $this->generalErrorMessage(), 500 );
 		}
@@ -297,6 +302,90 @@ class ApiKZChatbotSubmitQuestion extends Handler {
 			// Echo the thread id so the client carries it on subsequent turns.
 			'threadId' => $response->thread_id ?? $this->threadId,
 		];
+	}
+
+	/** Most validation errors, and top-level keys, that a log line describes. */
+	private const BODY_DESCRIPTION_LIMIT = 10;
+
+	/**
+	 * What the log may say about a RAG backend response body: never the body.
+	 *
+	 * A validation error (FastAPI's 422) echoes the request it refused, and that
+	 * request carries the reader's question, which can hold personal details and
+	 * is never logged (#94, kolzchut/kz-infrastructure#2900). So this keeps the
+	 * body's length and kind and, for a JSON object, its top-level keys and each
+	 * validation error's type and field path (`detail[].type` and `.loc`). Those
+	 * name the backend's schema, not anything the reader wrote. Free-text fields
+	 * (`msg`, `input`, a string `detail`) are left out, and a key, type or path
+	 * part that does not look like an identifier is logged as `?`.
+	 *
+	 * @param string $rawBody The response body as received
+	 * @return array Log context: body (a one-line summary), body_length (bytes),
+	 *  body_kind, body_keys (string[]) and body_errors (string[], `type@loc`)
+	 */
+	public static function describeBackendBody( string $rawBody ): array {
+		$keys = [];
+		$errors = [];
+		if ( trim( $rawBody ) === '' ) {
+			$kind = 'empty';
+		} else {
+			try {
+				$decoded = json_decode( $rawBody, false, 512, JSON_THROW_ON_ERROR );
+				$kind = 'JSON ' . ( is_object( $decoded ) ? 'object' : get_debug_type( $decoded ) );
+			} catch ( JsonException ) {
+				$decoded = null;
+				$kind = 'not JSON';
+			}
+			if ( is_object( $decoded ) ) {
+				$keys = array_map(
+					[ self::class, 'logSafeToken' ],
+					array_slice( array_keys( get_object_vars( $decoded ) ), 0, self::BODY_DESCRIPTION_LIMIT )
+				);
+				$detail = $decoded->detail ?? null;
+				$detail = is_array( $detail ) ? array_slice( $detail, 0, self::BODY_DESCRIPTION_LIMIT ) : [];
+				foreach ( $detail as $error ) {
+					if ( !is_object( $error ) ) {
+						continue;
+					}
+					$loc = is_array( $error->loc ?? null ) ? $error->loc : [];
+					$errors[] = self::logSafeToken( $error->type ?? null ) . '@'
+						. implode( '.', array_map( [ self::class, 'logSafeToken' ], $loc ) );
+				}
+			}
+		}
+
+		$summary = strlen( $rawBody ) . ' bytes, ' . $kind;
+		if ( $keys ) {
+			$summary .= '; keys: ' . implode( ', ', $keys );
+		}
+		if ( $errors ) {
+			$summary .= '; errors: ' . implode( ', ', $errors );
+		}
+		return [
+			'body' => $summary,
+			'body_length' => strlen( $rawBody ),
+			'body_kind' => $kind,
+			'body_keys' => $keys,
+			'body_errors' => $errors,
+		];
+	}
+
+	/**
+	 * A schema name as it may be logged: an integer (a list index in a
+	 * validation error's path), or a string that looks like an identifier.
+	 * Anything else might be text the reader wrote, and becomes `?`.
+	 *
+	 * @param mixed $value
+	 * @return string
+	 */
+	private static function logSafeToken( $value ): string {
+		if ( is_int( $value ) ) {
+			return (string)$value;
+		}
+		if ( is_string( $value ) && preg_match( '/^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/D', $value ) ) {
+			return $value;
+		}
+		return '?';
 	}
 
 	/**

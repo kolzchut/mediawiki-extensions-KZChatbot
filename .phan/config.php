@@ -2,8 +2,8 @@
 
 $cfg = require __DIR__ . '/../vendor/mediawiki/mediawiki-phan-config/src/config.php';
 
-// ChatbotRagContent is an optional dependency: the question handler and the
-// listChangedRagPages script call it only when it is loaded. Give phan its
+// ChatbotRagContent is an optional dependency: the question handler calls it
+// only when it is loaded. Give phan its
 // source so those calls are checked against the real signature instead of
 // being reported as an undeclared class. Kol-Zchut keeps it under
 // extensions/WikiRights/; the standard location is tried too. $IP is core

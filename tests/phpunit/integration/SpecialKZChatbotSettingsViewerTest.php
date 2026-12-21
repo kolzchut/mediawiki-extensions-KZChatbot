@@ -7,6 +7,7 @@ use MediaWiki\Extension\KZChatbot\Slugs;
 use MediaWiki\Extension\KZChatbot\SpecialKZChatbotSettings;
 use MediaWiki\Request\FauxRequest;
 use MediaWiki\Session\CsrfTokenSet;
+use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\User\User;
 use PermissionsError;
 use ReflectionProperty;
@@ -110,8 +111,11 @@ class SpecialKZChatbotSettingsViewerTest extends SpecialPageTestBase {
 
 		[ $html ] = $this->executeSpecialPage( '', null, 'qqx', $viewer );
 
-		$this->assertMatchesRegularExpression(
-			"/<form id='KZChatbotSettingsForm' action='[^']*Special:KZChatbotSettings'/",
+		// The page's own URL, whose name and namespace follow the wiki's
+		// content language.
+		$action = SpecialPage::getTitleFor( 'KZChatbotSettings' )->getLocalURL();
+		$this->assertStringContainsString(
+			"<form id='KZChatbotSettingsForm' action='" . htmlspecialchars( $action, ENT_QUOTES ) . "'",
 			$html
 		);
 		$this->assertStringNotContainsString( "type='submit'", $html );

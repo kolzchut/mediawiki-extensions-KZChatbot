@@ -168,6 +168,13 @@
 			"viewRight": "kzchatbot-testing"
 		},
 		{
+			"path": "/kzchatbot/v0/ragui/validator",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\KZChatbot\\Rest\\RagUiHandler",
+			"interface": "validator",
+			"viewRight": "kzchatbot-view-rag-settings"
+		},
+		{
 			"path": "/kzchatbot/v0/ragui/batch",
 			"method": "GET",
 			"class": "MediaWiki\\Extension\\KZChatbot\\Rest\\RagUiHandler",
@@ -216,6 +223,20 @@
 			"method": "GET",
 			"class": "MediaWiki\\Extension\\KZChatbot\\Rest\\RagProxyHandler",
 			"backendPath": "ping/es_docker",
+			"right": "kzchatbot-view-rag-settings"
+		},
+		{
+			"path": "/kzchatbot/v0/ragproxy/validation_dashboard/stats",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\KZChatbot\\Rest\\RagProxyHandler",
+			"backendPath": "validation_dashboard/stats",
+			"right": "kzchatbot-view-rag-settings"
+		},
+		{
+			"path": "/kzchatbot/v0/ragproxy/validation_dashboard/checks",
+			"method": "GET",
+			"class": "MediaWiki\\Extension\\KZChatbot\\Rest\\RagProxyHandler",
+			"backendPath": "validation_dashboard/checks",
 			"right": "kzchatbot-view-rag-settings"
 		},
 		{

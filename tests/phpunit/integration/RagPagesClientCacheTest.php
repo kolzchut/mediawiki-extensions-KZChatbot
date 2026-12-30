@@ -25,6 +25,7 @@ class RagPagesClientCacheTest extends MediaWikiIntegrationTestCase {
 	public static function provideRagPages(): array {
 		return [
 			'rag settings' => [ SpecialKZChatbotRagSettings::class, null ],
+			'validation dashboard' => [ SpecialKZChatbotRagSettings::class, 'validator' ],
 			'testing' => [ SpecialKZChatbotTesting::class, null ],
 			'batch testing' => [ SpecialKZChatbotTesting::class, 'batch' ],
 		];

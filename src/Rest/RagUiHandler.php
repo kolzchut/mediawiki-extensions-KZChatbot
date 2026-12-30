@@ -9,10 +9,11 @@ use MediaWiki\Rest\Handler;
 use MediaWiki\Rest\Response;
 use MediaWiki\Rest\StringStream;
 use RequestContext;
+use SpecialPage;
 
 /**
- * Serves the RAG backend's own HTML interfaces (admin / single tester / batch
- * runner) for the KZChatbot special pages to embed in an iframe.
+ * Serves the RAG backend's own HTML interfaces (admin / answer-validation
+ * dashboard / single tester / batch runner) for the KZChatbot special pages to embed in an iframe.
  *
  * The backend HTML is third-party-controlled code: it renders model output. It
  * therefore runs SANDBOXED - both the iframe's sandbox attribute and this
@@ -60,6 +61,12 @@ class RagUiHandler extends Handler {
 			],
 			'pageLookup' => false,
 		],
+		// The answer-validation (JEV) dashboard: read-only, GET endpoints only.
+		'validator' => [
+			'file' => 'validator.html',
+			'proxyPaths' => [ 'validation_dashboard/stats', 'validation_dashboard/checks' ],
+			'pageLookup' => false,
+		],
 		'index' => [
 			'file' => 'index.html',
 			'proxyPaths' => [ 'get_config', 'search', 'search/stream', 'rating' ],
@@ -70,6 +77,16 @@ class RagUiHandler extends Handler {
 			'proxyPaths' => [ 'get_config', 'search', 'search/stream', 'clean_redis_history' ],
 			'pageLookup' => true,
 		],
+	];
+
+	/**
+	 * Backend pages the interfaces link to by relative URL, and the special page
+	 * (name, subpage) that embeds each. In the frame such a link would resolve to
+	 * a rest.php path with no route, so the shim points it at the special page.
+	 */
+	private const LINKED_PAGES = [
+		'admin.html' => [ 'KZChatbotRagSettings', false ],
+		'validator.html' => [ 'KZChatbotRagSettings', 'validator' ],
 	];
 
 	/**
@@ -97,6 +114,7 @@ class RagUiHandler extends Handler {
 		'build/js/prompt-view.js' => 'script',
 		'build/js/index.js' => 'script',
 		'build/js/admin.js' => 'script',
+		'build/js/validator.js' => 'script',
 		'build/js/batch-runner.js' => 'script',
 	];
 
@@ -219,6 +237,10 @@ class RagUiHandler extends Handler {
 			'wikiApi' => $iface['pageLookup'] ? $localApi : null,
 			'canEdit' => $canEdit,
 			'canCleanRedis' => $canCleanRedis,
+			'links' => array_map(
+				static fn ( array $page ) => SpecialPage::getTitleFor( ...$page )->getLocalURL(),
+				self::LINKED_PAGES
+			),
 		];
 
 		$injection = "\n<script>window.KZ_PROXY = " . json_encode( $kzProxy, JSON_UNESCAPED_SLASHES )
@@ -598,6 +620,9 @@ class RagUiHandler extends Handler {
 	 * - localStorage / sessionStorage: an opaque origin has none, and touching
 	 *   them throws. The single tester keeps its chat history there, so give it an
 	 *   in-memory store that lasts as long as the page.
+	 * - links between the backend's pages (KZ_PROXY.links) open the special page
+	 *   that embeds the target, in a new tab: the frame may not navigate the page
+	 *   around it.
 	 *
 	 * @return string
 	 */
@@ -697,6 +722,20 @@ class RagUiHandler extends Handler {
 			}
 		} );
 	};
+
+	// The href is set as the link is used, because the app renders its links later.
+	var LINKS = P.links || {};
+	[ 'click', 'auxclick', 'contextmenu' ].forEach( function ( type ) {
+		document.addEventListener( type, function ( e ) {
+			var a = e.target && e.target.closest ? e.target.closest( 'a[href]' ) : null;
+			var href = a && a.getAttribute( 'href' );
+			if ( a && Object.prototype.hasOwnProperty.call( LINKS, href ) ) {
+				a.href = LINKS[ href ];
+				a.target = '_blank';
+				a.rel = 'noopener';
+			}
+		}, true );
+	} );
 
 	function memoryStorage() {
 		var data = {};

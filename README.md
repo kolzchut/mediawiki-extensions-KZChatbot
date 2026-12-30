@@ -193,6 +193,7 @@ https://example.com/wiki/any_page?autoOpenChatbot
 | `Special:KZChatbotBannedWords` | Banned words management                       |
 | `Special:KZChatbotSlugs`       | Interface text configuration                  |
 | `Special:KZChatbotRagSettings` | RAG backend configuration                     |
+| `Special:KZChatbotRagSettings/validator` | Read-only dashboard of the automatic answer checks (same right as the RAG settings: `kzchatbot-view-rag-settings`) |
 | `Special:KZChatbotRagTesting`  | Batch testing interface with retry logic and error handling |
 
 ### Interface Text (Slugs)

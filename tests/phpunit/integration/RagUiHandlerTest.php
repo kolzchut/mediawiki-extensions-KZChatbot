@@ -8,6 +8,7 @@ use MediaWiki\Rest\RequestData;
 use MediaWiki\Rest\ResponseInterface;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWikiIntegrationTestCase;
+use SpecialPage;
 
 /**
  * The page-ID lookup the single tester and the batch runner make in the wiki's
@@ -19,7 +20,8 @@ use MediaWikiIntegrationTestCase;
  * The frame cannot load the backend's JS, CSS or fonts as files either, so the
  * handler inlines them. The page fixtures under tests/phpunit/fixtures/ragui/ are
  * the real backend pages: master/ from kolzchut/chatbot master after PR
- * kolzchut/chatbot#19 (commit 4f363cd), which load prebuilt bundles from build/;
+ * kolzchut/chatbot#19 (commit 4f363cd), which load prebuilt bundles from build/,
+ * with validator.html, which came later, from commit 9d7eeb7;
  * pre-pr19/ from its parent (eaed52a), which loaded CDN scripts compiled by
  * Babel standalone, and which the response's CSP now refuses.
  * fontawesome-6.7.2-all.min.css is the stylesheet that build vendors, from the
@@ -57,7 +59,7 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 		$html = '<!DOCTYPE html><html><head><title>stub</title></head><body><script>'
 			. "const WikiAPI = { baseUrl: '" . self::PROD_API . "' };"
 			. '</script></body></html>';
-		foreach ( [ 'admin.html', 'index.html', 'batch-runner.html' ] as $file ) {
+		foreach ( [ 'admin.html', 'validator.html', 'index.html', 'batch-runner.html' ] as $file ) {
 			file_put_contents( $this->backendDir . '/' . $file, $html );
 		}
 		$this->overrideConfigValues( [
@@ -69,6 +71,7 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 	public static function provideInterfaces(): array {
 		return [
 			'admin' => [ 'admin', 'kzchatbot-view-rag-settings', false ],
+			'validation dashboard' => [ 'validator', 'kzchatbot-view-rag-settings', false ],
 			'single tester' => [ 'index', 'kzchatbot-testing', true ],
 			'batch runner' => [ 'batch', 'kzchatbot-testing', true ],
 		];
@@ -111,6 +114,50 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( "kzRag: 'pageLookup'", $body );
 	}
 
+	/**
+	 * Each interface may only reach endpoints that have a proxy route, and the
+	 * validation dashboard only its own two, by GET, for those who may view the
+	 * RAG settings.
+	 */
+	public function testValidationDashboardRoutes() {
+		$json = json_decode( file_get_contents( __DIR__ . '/../../../extension.json' ), true );
+		$routes = array_column( $json['RestRoutes'], null, 'path' );
+
+		$this->assertSame(
+			[ 'validation_dashboard/stats', 'validation_dashboard/checks' ],
+			RagUiHandler::INTERFACES['validator']['proxyPaths']
+		);
+		foreach ( RagUiHandler::INTERFACES['validator']['proxyPaths'] as $path ) {
+			$route = $routes["/kzchatbot/v0/ragproxy/$path"];
+			$this->assertSame( 'GET', $route['method'] );
+			$this->assertSame( $path, $route['backendPath'] );
+			$this->assertSame( 'kzchatbot-view-rag-settings', $route['right'] );
+		}
+		$ui = $routes['/kzchatbot/v0/ragui/validator'];
+		$this->assertSame( 'validator', $ui['interface'] );
+		$this->assertSame( 'kzchatbot-view-rag-settings', $ui['viewRight'] );
+	}
+
+	public function testValidationDashboardIsRefusedWithoutTheRight() {
+		$this->setGroupPermissions( '*', 'kzchatbot-view-rag-settings', false );
+		$response = $this->executeHandler(
+			new RagUiHandler(),
+			new RequestData(),
+			[ 'interface' => 'validator', 'viewRight' => 'kzchatbot-view-rag-settings' ]
+		);
+		$this->assertSame( 403, $response->getStatusCode() );
+	}
+
+	/** The admin page and the dashboard link to each other by relative URL. */
+	public function testShimIsToldWhichSpecialPageEmbedsALinkedPage() {
+		$body = $this->render( 'admin' );
+		$this->assertSame( 1, preg_match( '/window\.KZ_PROXY = (\{.*?\});<\/script>/', $body, $m ) );
+		$this->assertSame( [
+			'admin.html' => SpecialPage::getTitleFor( 'KZChatbotRagSettings' )->getLocalURL(),
+			'validator.html' => SpecialPage::getTitleFor( 'KZChatbotRagSettings', 'validator' )->getLocalURL(),
+		], json_decode( $m[1], true )['links'] );
+	}
+
 	// ---------------------------------------------------------------------
 	// Inlining the backend's assets
 	// ---------------------------------------------------------------------
@@ -139,6 +186,7 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 			self::FA_CSS => file_get_contents( self::FIXTURES . '/fontawesome-6.7.2-all.min.css' ),
 			'build/js/prompt-view.js' => '/* STUB build prompt-view */',
 			'build/js/admin.js' => '/* STUB admin bundle */',
+			'build/js/validator.js' => '/* STUB validator bundle */',
 			// The bundled testers carry WikiAPI.baseUrl, as frontend/src/{index,batch-runner}.jsx do.
 			'build/js/index.js' => "/* STUB index bundle */const WikiAPI={baseUrl:'" . self::PROD_API . "'};",
 			'build/js/batch-runner.js' => "/* STUB batch bundle */const WikiAPI={baseUrl:'"
@@ -162,7 +210,8 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 	 * @return ResponseInterface
 	 */
 	private function respond( string $iface ): ResponseInterface {
-		$right = $iface === 'admin' ? 'kzchatbot-view-rag-settings' : 'kzchatbot-testing';
+		$right = in_array( $iface, [ 'admin', 'validator' ], true ) ?
+			'kzchatbot-view-rag-settings' : 'kzchatbot-testing';
 		$this->setGroupPermissions( '*', $right, true );
 		$real = self::realFetch();
 		$fetch = function ( string $api, string $path, int $max ) use ( $real ) {
@@ -239,9 +288,15 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 	public static function providePages(): array {
 		return [
 			'admin' => [ 'admin', 'admin.html' ],
+			'validation dashboard' => [ 'validator', 'validator.html' ],
 			'single tester' => [ 'index', 'index.html' ],
 			'batch runner' => [ 'batch', 'batch-runner.html' ],
 		];
+	}
+
+	/** The validation dashboard did not exist before that build. */
+	public static function providePrePr19Pages(): array {
+		return array_diff_key( self::providePages(), [ 'validation dashboard' => true ] );
 	}
 
 	/**
@@ -270,7 +325,7 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 		}
 		// No absolute URL to the production wiki is left, in the HTML or a bundle.
 		$this->assertStringNotContainsString( 'kolzchut.org.il', $body );
-		if ( $iface !== 'admin' ) {
+		if ( RagUiHandler::INTERFACES[$iface]['pageLookup'] ) {
 			$this->assertStringContainsString( "baseUrl:'/w/he/api.php'", $body );
 			$this->assertStringContainsString( '"wikiApi":"/w/he/api.php"', $body );
 		}
@@ -340,7 +395,7 @@ class RagUiHandlerTest extends MediaWikiIntegrationTestCase {
 	 * the eval the policy withholds, and its root prompt-view.js (the JSX that
 	 * Babel compiled) is no longer inlined.
 	 *
-	 * @dataProvider providePages
+	 * @dataProvider providePrePr19Pages
 	 */
 	public function testPrePr19PagesAreRefused( string $iface, string $file ) {
 		$page = file_get_contents( self::FIXTURES . "/pre-pr19/$file" );

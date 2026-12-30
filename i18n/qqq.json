@@ -106,9 +106,11 @@
 	"action-kzchatbot-testing": "{{doc-action|kzchatbot-testing}}",
 	"right-kzchatbot-no-limits": "{{doc-right|kzchatbot-no-limits}}",
 	"action-kzchatbot-no-limits": "{{doc-action|kzchatbot-no-limits}}",
-	"kzchatbot-testing-nav-to-rag-settings": "Navigation link label from the testing interface to the RAG settings page.",
+	"kzchatbot-testing-nav-to-rag-settings": "Navigation link label from the testing interface and the answer-validation dashboard to the RAG settings page.",
 	"kzchatbot-testing-nav-to-batch": "Navigation link label from the single-query tester to the batch runner.",
 	"kzchatbot-testing-nav-to-single": "Navigation link label from the batch runner to the single-query tester.",
-	"kzchatbot-rag-settings-nav-to-testing": "Navigation link label from the RAG settings page to the testing interface.",
+	"kzchatbot-rag-settings-nav-to-testing": "Navigation link label from the RAG settings page and the answer-validation dashboard to the testing interface.",
+	"kzchatbot-rag-settings-nav-to-validation": "Navigation link label from the RAG settings page to the answer-validation dashboard.",
+	"kzchatbot-validation-title": "Page title heading of [[Special:KZChatbotRagSettings/validator]], the dashboard of automatic checks of the chatbot's answers.",
 	"kzchatbot-rate-backend-unreachable": "Error returned by the chatbot's rating endpoint when the RAG backend gives no HTTP answer (unreachable or timed out). The chatbot client receives it in the JSON error body."
 }

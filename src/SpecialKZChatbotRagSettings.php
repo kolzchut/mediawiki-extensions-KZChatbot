@@ -7,9 +7,11 @@ use MediaWiki\Message\Message;
 use SpecialPage;
 
 /**
- * Embeds the RAG backend's own admin/config interface in an iframe.
+ * Embeds the RAG backend's own admin interfaces in an iframe:
+ *  - Special:KZChatbotRagSettings           -> admin.html     (configuration)
+ *  - Special:KZChatbotRagSettings/validator -> validator.html (answer-validation dashboard)
  *
- * The interface is served (and its API calls proxied + permission-checked) by the
+ * The interfaces are served (and their API calls proxied + permission-checked) by the
  * REST handlers under /kzchatbot/v0/ragui and /kzchatbot/v0/ragproxy. This page
  * gates access, hosts the sandboxed frame and relays its endpoint calls
  * (ext.KZChatbot.ragui). Edit-level and destructive controls are hidden by the
@@ -32,19 +34,46 @@ class SpecialKZChatbotRagSettings extends SpecialPage {
 		$out->disableClientCache();
 		$out->addModuleStyles( 'ext.KZChatbot.ragui.styles' );
 
-		// Navigation link to the testing interface
-		$testingTitle = SpecialPage::getTitleFor( 'KZChatbotTesting' );
-		$out->addSubtitle( $this->getLinkRenderer()->makeLink(
-			$testingTitle,
-			$this->msg( 'kzchatbot-rag-settings-nav-to-testing' )->text()
-		) );
+		$isValidator = ( $par === 'validator' );
+		$title = $this->msg( $isValidator ? 'kzchatbot-validation-title' : 'kzchatbot-rag-settings' );
+		$out->setPageTitleMsg( $title );
+
+		$out->addSubtitle( $this->buildNavLinks( $isValidator ) );
 
 		$out->addModules( 'ext.KZChatbot.ragui' );
 		$out->addHTML( RagUiHandler::buildIframe(
-			'admin',
+			$isValidator ? 'validator' : 'admin',
 			$this->getConfig()->get( 'RestPath' ),
-			$this->msg( 'kzchatbot-rag-settings' )->text()
+			$title->text()
 		) );
+	}
+
+	/**
+	 * Build the subtitle navigation: a link to the other admin interface plus a
+	 * link to the testing interface.
+	 *
+	 * @param bool $isValidator Whether the validation dashboard is currently shown
+	 * @return string HTML
+	 */
+	private function buildNavLinks( bool $isValidator ): string {
+		$linkRenderer = $this->getLinkRenderer();
+
+		$otherLink = $isValidator ?
+			$linkRenderer->makeLink(
+				self::getTitleFor( 'KZChatbotRagSettings' ),
+				$this->msg( 'kzchatbot-testing-nav-to-rag-settings' )->text()
+			) :
+			$linkRenderer->makeLink(
+				self::getTitleFor( 'KZChatbotRagSettings', 'validator' ),
+				$this->msg( 'kzchatbot-rag-settings-nav-to-validation' )->text()
+			);
+
+		$testingLink = $linkRenderer->makeLink(
+			self::getTitleFor( 'KZChatbotTesting' ),
+			$this->msg( 'kzchatbot-rag-settings-nav-to-testing' )->text()
+		);
+
+		return $this->getLanguage()->pipeList( [ $otherLink, $testingLink ] );
 	}
 
 	/** @inheritDoc */

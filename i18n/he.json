@@ -109,5 +109,7 @@
 	"kzchatbot-testing-nav-to-batch": "בדיקת אצווה",
 	"kzchatbot-testing-nav-to-single": "בדיקת שאילתה בודדת",
 	"kzchatbot-rag-settings-nav-to-testing": "ממשק בדיקות",
+	"kzchatbot-rag-settings-nav-to-validation": "בדיקות איכות של תשובות",
+	"kzchatbot-validation-title": "בדיקות איכות של תשובות הצ'טבוט",
 	"kzchatbot-rate-backend-unreachable": "לא ניתן לשמור את הדירוג כרגע. אפשר לנסות שוב מאוחר יותר."
 }
